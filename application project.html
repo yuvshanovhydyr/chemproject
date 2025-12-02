@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Why Your Phone Gets Hot When Charging</title>
+<style>
+  :root{
+    --brand:#1a73e8;
+    --bg:#f4f4f4;
+    --card:#fff;
+    --text:#222;
+  }
+  html,body{
+    height:100%;
+    margin:0;
+    font-family:Arial, sans-serif;
+    background:var(--bg);
+    color:var(--text);
+  }
+
+  /* --- Overlay / Preloader --- */
+  .overlay {
+    position:fixed;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:linear-gradient(180deg, rgba(10,10,10,0.85), rgba(10,10,10,0.9));
+    z-index:9999;
+    flex-direction:column;
+    gap:22px;
+    padding:24px;
+    transition:opacity .5s ease, visibility .5s ease;
+  }
+
+  .overlay.hidden{
+    opacity:0;
+    visibility:hidden;
+    pointer-events:none;
+  }
+
+  .phone-mock {
+    width:160px;
+    height:320px;
+    border-radius:28px;
+    background:linear-gradient(180deg,#0f1724,#0b1220);
+    position:relative;
+    box-shadow:0 12px 40px rgba(0,0,0,.55);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:16px;
+    transform-origin:center;
+  }
+
+  /* phone screen */
+  .phone-screen {
+    width:100%;
+    height:92%;
+    background:#0a0f13;
+    border-radius:18px;
+    position:relative;
+    overflow:hidden;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    gap:12px;
+  }
+
+  .battery {
+    width:70%;
+    height:18px;
+    background:rgba(255,255,255,0.06);
+    border-radius:9px;
+    position:relative;
+    overflow:hidden;
+    transform:translateY(-4px);
+  }
+
+  .battery-fill {
+    position:absolute;
+    left:0;
+    top:0;
+    bottom:0;
+    width:0%;
+    background:linear-gradient(90deg,#00e676,#66ff99);
+    transition:width .2s linear, background .3s linear;
+  }
+
+  .percent {
+    font-size:18px;
+    color:#b8d6ff;
+    letter-spacing:.6px;
+    font-weight:600;
+  }
+
+  .charging-text {
+    font-size:12px;
+    color:rgba(255,255,255,0.65);
+  }
+
+  /* red / danger state */
+  .danger .phone-screen { background:linear-gradient(180deg,#3b0000,#130000); }
+  .danger .battery-fill { background:linear-gradient(90deg,#ff4d4d,#ff1a1a); }
+
+  /* explosion particles */
+  .explosion {
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+  }
+  .particle {
+    position:absolute;
+    width:8px;
+    height:8px;
+    border-radius:50%;
+    background:rgba(255,200,0,0.95);
+    opacity:0;
+    transform:translate(-50%,-50%) scale(.6);
+    will-change:transform,opacity;
+    box-shadow:0 0 8px rgba(255,140,0,0.7);
+  }
+
+  /* subtle shockwave */
+  .shockwave {
+    position:absolute;
+    left:50%;
+    top:50%;
+    width:10px;
+    height:10px;
+    border-radius:50%;
+    background:transparent;
+    border:2px solid rgba(255,120,0,0.12);
+    transform:translate(-50%,-50%) scale(0);
+    opacity:0;
+    will-change:transform,opacity;
+  }
+
+  /* overlay texts */
+  .overlay h2 {
+    margin:0;
+    color:#fff;
+    font-size:20px;
+    letter-spacing:.2px;
+  }
+  .overlay p {
+    margin:0;
+    color:rgba(255,255,255,0.78);
+    font-size:13px;
+  }
+
+  /* --- Page content (kept from original) --- */
+  header {
+    background: var(--brand);
+    color:white;
+    padding:30px;
+    text-align:center;
+  }
+  section {
+    background:var(--card);
+    margin:25px auto;
+    padding:25px;
+    max-width:900px;
+    border-radius:12px;
+    box-shadow:0 4px 12px rgba(0,0,0,0.1);
+  }
+  h2 { color:var(--brand); margin-bottom:10px;}
+  .img-space {
+    width:100%;
+    height:220px;
+    background:#ddd;
+    border-radius:10px;
+    margin:18px 0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:#555;
+    font-size:18px;
+  }
+  #quiz { margin-top:20px; }
+  .question { margin-bottom:20px; }
+  button { background:var(--brand); color:white; padding:10px 18px; border:none; border-radius:6px; cursor:pointer; font-size:16px;}
+  button:hover{ background:#155fc0; }
+  #result { margin-top:20px; font-size:20px; font-weight:bold; }
+
+  /* Hide main content until overlay finishes for keyboard users */
+  main.hidden { visibility:hidden; opacity:0; pointer-events:none; transition:visibility .3s, opacity .3s; }
+  main.visible { visibility:visible; opacity:1; pointer-events:auto; transition:opacity .6s ease; }
+
+  /* small responsive */
+  @media (max-width:420px){
+    .phone-mock { width:140px; height:300px; }
+    .overlay h2 { font-size:18px; }
+  }
+</style>
+</head>
+<body>
+<!-- Overlay with charging phone animation -->
+<div class="overlay" id="preloader" role="dialog" aria-modal="true" aria-label="Charging animation">
+  <div class="phone-mock" id="phone">
+    <div class="phone-screen" id="screen" aria-hidden="true">
+      <div class="battery" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="battery-fill" id="batteryFill"></div>
+      </div>
+      <div class="percent" id="percent">0%</div>
+      <div class="charging-text" id="cText">Charging…</div>
+
+      <!-- Explosion container -->
+      <div class="explosion" id="explosion" aria-hidden="true"></div>
+      <div class="shockwave" id="shockwave" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <h2 id="stageTitle">Charging demo</h2>
+  <p id="stageDesc">The device will charge very quickly, then show an overheating animation.</p>
+</div>
+
+<main id="pageContent" class="hidden" tabindex="-1">
+<header>
+  <h1>Why Your Phone Gets Hot When Charging: The Chemistry Inside Lithium-Ion Batteries</h1>
+  <p> made by Hydyr Yuvshanov  for SUU CHEM 1010  Application Project</p>
+</header>
+
+<section>
+  <h2>Introduction and Why I chose this topic </h2>
+  <p>
+ Charging your phone is something almost everyone does daily, yet few people realize that the warmth we feel comes from a hidden world of fast, energetic chemical reactions happening inside the battery.
+These reactions take place in lithium-ion batteries, where ions and electrons move rapidly to store and release energy.They reveal not only how the battery works, 
+but also why it produces heat and how  the battery's design manages it.
+  </p>
+  <p>
+I chose this topic because recently my phone overheated while charging overnight and, unfortunately, stopped working,
+which meant I had to get a new one. While researching why this happened, I learned that it is all related to the chemistry of the battery, 
+which I found fascinating. Since I am very passionate about electrical engineering and hope to build a career 
+in this field, it just felt natural for me to focus my research on this topic. Here is a picture of me with my broken phone:
+</p>
+ 
+  <img src="1000002588.jpg" width="180" height="200">
+</section>
+
+<section>
+  <h2>Components of a Lithium-Ion Battery</h2>
+  <p>
+A lithium-ion battery has three main components. The anode, usually made of graphite, stores lithium ions during charging 
+(Luo et al., 2022; Wikipedia, 2024). The cathode, often lithium cobalt oxide (LiCoO₂), releases lithium ions during charging 
+(Luo et al., 2022; Wikipedia, 2024). Between them is a liquid electrolyte containing lithium salts such as LiPF₆, which allows lithium ions 
+to move while forcing electrons to travel through the phone’s external circuit (Luo et al., 2022; Wikipedia, 2024). A separator, 
+which is a thin porous film, prevents the electrodes from touching while still allowing ions to pass (Luo et al., 2022; Wikipedia, 2024). 
+The battery works because of differences in chemical potential, which drive the movement of ions (Wikipedia, 2024). 
+At the atomic level, energy is stored and released through chemical bond formation and breaking, 
+the motion of charged particles, and the interactions between ions and solvent molecules (Luo et al., 2022; Wikipedia, 2024).
+  </p>
+    <img src="structure.png" width="400" height="400" style="display: block; margin: 0 auto;">
+	<p>Image from: 
+  <a href="https://ul.org/research-updates/what-are-lithium-ion-batteries/">
+    https://ul.org/research-updates/what-are-lithium-ion-batteries/
+  </a>
+</p>
+
+</section>
+
+<section>
+  <h2>Chemical Reactions During Charging</h2>
+  <p>
+    When charging, redox reactions occur. At the cathode, lithium cobalt oxide oxidizes:
+    <br><strong>LiCoO₂ → Li⁺ + e⁻ + CoO₂</strong>
+    <br>
+    Lithium ions cross the electrolyte and enter the graphite anode, where they are reduced:
+    <br><strong>Li⁺ + e⁻ + C₆ → LiC₆</strong>
+	</p>
+	<p>
+   Electrons move through the external circuit to meet the lithium ions at the anode. These reactions involve the transfer of electrons, 
+   changes in oxidation states, and energy transformations, which result in heat production. The movement of ions and electrons, 
+   along with these reactions, demonstrates the principles of redox chemistry.
+  </p>
+</section>
+
+<section>
+  <h2>Sources of Heat</h2>
+  <p>
+Heat is generated in the battery for several reasons (Luo et al., 2022; Sagar et al., 2023). 
+Resistance to electron flow in the circuit converts electrical energy into thermal energy (Luo et al., 2022). 
+Inside the electrolyte, lithium ions collide with solvent molecules, increasing kinetic energy, which also produces 
+heat (Luo et al., 2022; Sagar et al., 2023). Additionally, as lithium ions enter the graphite anode, the carbon layers 
+expand slightly, creating lattice stress that releases heat (Luo et al., 2022). Fast charging increases the rate of electron and ion movement, 
+which amplifies these effects, resulting in a higher temperature during rapid charging (Anker, 2024; EcoFlow, 2025; Norton, 2024).
+  </p>
+</section>
+
+<section>
+  <h2>Thermodynamics of Charging</h2>
+  <p>
+    The heat released during charging can be described using the formula:
+    <br><strong>q = mcΔT</strong>
+    <br>
+where m is the mass of the battery, c is its specific heat, and ΔT is the change in temperature (Luo et al., 2022). 
+Lithium-ion batteries are not perfectly efficient; typically 5–10% of the energy delivered during charging is lost as heat (EcoFlow, 2025; Norton, 2024). 
+Higher charging voltages and currents increase the energy flowing through the battery, leading to more heat production (Anker, 2024; EcoFlow, 2025).
+ This demonstrates the direct connection between chemical reactions, energy transfer, and temperature change (Luo et al., 2022).
+  </p>
+</section>
+
+<section>
+  <h2>Lattice Stress and Electrolyte Reactions</h2>
+  <p>
+The graphite anode expands slightly as lithium ions are inserted, creating internal lattice stress that contributes to heating (Luo et al., 2022; Sagar et al., 2023). 
+The liquid electrolyte, composed of organic carbonate solvents, can also undergo 
+minor side reactions at higher temperatures, which further produces heat (Luo et al., 2022; Sagar et al., 2023). 
+Together, these chemical processes explain the gradual warming of the battery during normal charging (Luo et al., 2022; Wikipedia, 2024).
+  </p>
+  </p>
+    <img src="strain.webp" width="400" height="400" style="display: block; margin: 0 auto;">
+	<p>Image from: 
+  <a href="https://www.researchgate.net/figure/Lithium-Batteries-types-a-Schematic-diagram-of-lithium-ion-battery-LIB-consisting-of_fig3_278828214">
+    https://www.researchgate.net/figure/Lithium-Batteries-types-a-Schematic-diagram-of-lithium-ion-battery-LIB-consisting-of_fig3_278828214
+  </a>
+</p>
+</section>
+
+<section>
+  <h2>Fast Charging and Reaction Rate</h2>
+  <p>
+When we use fast charging, it forces more electrons and lithium ions to move at the same time (Anker, 2024; EcoFlow, 2025). This increases the rate of oxidation at the cathode and reduction at the anode, resulting in faster energy transformation and more collisions inside the electrolyte (Luo et al., 2022; Sagar et al., 2023). Consequently, the battery heats up more quickly compared to slow charging (Anker, 2024; EcoFlow, 2025; Norton, 2024).
+  </p>
+
+</section>
+
+<section>
+  <h2>Safety and Thermal Runaway</h2>
+  <p>
+   If the battery becomes too hot, unwanted chemical reactions can occur (Luo et al., 2022; Sagar et al., 2023). The solid-electrolyte interphase 
+   (SEI) layer can break down, and decomposition of the electrolyte may release gases (Luo et al., 2022). In extreme cases, this can lead to thermal runaway, 
+   where exothermic reactions accelerate uncontrollably and the battery can ignite (Luo et al., 2022; Sagar et al., 2023). 
+   These chemical reactions explain to us why devices include safety circuits to limit charging speed and prevent overheating 
+   (Anker, 2024; EcoFlow, 2025; Norton, 2024).
+  </p>
+</section>
+
+<section>
+
+<h2>Conclusion</h2> 
+<p> 
+In conclusion, it’s easy to think that a phone getting warm while charging is just about electricity, but it’s actually the chemistry inside the battery of it. 
+Lithium ions move between the anode and cathode while electrons flow through the circuit, driving redox reactions that store energy and release some as heat. 
+The slight expansion of graphite layers, collisions in the electrolyte, and faster reaction rates all add to the warming.
+Learning about these processes shows how chemistry powers the devices we rely on every day, and so next time when you decide to charge your phone, please remember about the consiquences that come with it ( So you won't end up like me)!!! </p> 
+</p>
+<p> 
+Completing this project was very easy thanks to the knowledge I gained 
+in this chemistry course. The class provided the foundational knowledge to understand of redox reactions, energy transfer, reaction rates, and ionic behavior, 
+which made the chemistry of lithium-ion batteries much clearer and easier to explain.</p>
+</section>
+
+<section>
+
+  <h2>Bibliography</h2>
+
+<p>EcoFlow – “Why Does My Phone Get Hot When Charging: 9 Reasons”<br>
+<a href="https://www.ecoflow.com/us/blog/phone-hot-when-charging-causes-prevention-tips">https://www.ecoflow.com/us/blog/phone-hot-when-charging-causes-prevention-tips</a>
+</p>
+
+<p>Norton – “Why does my phone get hot? 7 tips to avoid overheating”<br>
+<a href="https://us.norton.com/blog/mobile/why-does-my-phone-get-hot">https://us.norton.com/blog/mobile/why-does-my-phone-get-hot</a>
+</p>
+
+<p>Anker – “Why Does My Phone Get Hot When Charging? (How to Fix)”<br>
+<a href="https://www.anker.com/blogs/chargers/why-does-my-phone-get-hot-when-charging">https://www.anker.com/blogs/chargers/why-does-my-phone-get-hot-when-charging</a>
+</p>
+
+<p>Luo, Z.H. et al. – “Thermal Behavior of Lithium- and Sodium-Ion Batteries: A Review” (Energy & Fuels, 2022)<br>
+<a href="https://pubs.acs.org/doi/10.1021/acs.energyfuels.2c02889">https://pubs.acs.org/doi/10.1021/acs.energyfuels.2c02889</a>
+</p>
+
+<p>Sagar, V. et al. – “Thermal Behaviour of Li-ion Battery: An Improved Electrothermal Model” (ScienceDirect, 2023)<br>
+<a href="https://www.sciencedirect.com/science/article/abs/pii/S2352152X23011945">https://www.sciencedirect.com/science/article/abs/pii/S2352152X23011945</a>
+</p>
+<p>
+Wikipedia – “Lithium-ion battery”<br>
+<a href="https://en.wikipedia.org/wiki/Lithium-ion_battery">https://en.wikipedia.org/wiki/Lithium-ion_battery</a>
+</p>
+</section>
+<section>
+  <h2>Quiz: Test Your Knowledge</h2>
+  <div id="quiz">
+    <div class="question">
+      <p>1. What material is the anode usually made of?</p>
+      <input type="radio" name="q1" value="0"> Lithium cobalt oxide<br>
+      <input type="radio" name="q1" value="1"> Graphite<br>
+      <input type="radio" name="q1" value="0"> Nickel metal<br>
+    </div>
+
+    <div class="question">
+      <p>2. Which reaction happens at the cathode during charging?</p>
+      <input type="radio" name="q2" value="1"> LiCoO₂ → Li⁺ + e⁻ + CoO₂<br>
+      <input type="radio" name="q2" value="0"> Li⁺ + e⁻ + C₆ → LiC₆<br>
+      <input type="radio" name="q2" value="0"> H₂O → H⁺ + OH⁻<br>
+    </div>
+
+    <div class="question">
+      <p>3. What formula relates heat and temperature change?</p>
+      <input type="radio" name="q3" value="0"> PV = nRT<br>
+      <input type="radio" name="q3" value="1"> q = mcΔT<br>
+      <input type="radio" name="q3" value="0"> E = hν<br>
+    </div>
+
+    <button onclick="submitQuiz()">Submit Quiz</button>
+    <p id="result"></p>
+  </div>
+</section>
+</main>
+
+<script>
+  // Basic quiz script (unchanged functionality)
+  function submitQuiz() {
+    let score = 0;
+    const total = 3;
+
+    const q1 = document.querySelector('input[name="q1"]:checked');
+    const q2 = document.querySelector('input[name="q2"]:checked');
+    const q3 = document.querySelector('input[name="q3"]:checked');
+
+    if (q1 && q1.value === "1") score++;
+    if (q2 && q2.value === "1") score++;
+    if (q3 && q3.value === "1") score++;
+
+    document.getElementById('result').textContent = "You scored " + score + " out of " + total + ".";
+  }
+
+  /* ---------- Preloader Animation Logic ---------- */
+  (function(){
+    const preloader = document.getElementById('preloader');
+    const percentEl = document.getElementById('percent');
+    const batteryFill = document.getElementById('batteryFill');
+    const screen = document.getElementById('screen');
+    const phone = document.getElementById('phone');
+    const explosionContainer = document.getElementById('explosion');
+    const shockwave = document.getElementById('shockwave');
+    const stageTitle = document.getElementById('stageTitle');
+    const stageDesc = document.getElementById('stageDesc');
+    const main = document.getElementById('pageContent');
+
+    // animation timings
+    const chargeDuration = 5000; // 5 seconds to reach 100%
+    const redTransition = 900;   // ms to slowly turn red
+    const explosionDuration = 900; // explosion duration in ms
+    const totalBeforeHide = chargeDuration + redTransition + explosionDuration + 300;
+
+    // helper: animate numeric percentage
+    function animateCharge(duration){
+      const start = performance.now();
+      return new Promise(resolve => {
+        function tick(now){
+          const t = Math.min(1, (now - start)/duration);
+          const percent = Math.round(t * 100);
+          percentEl.textContent = percent + '%';
+          batteryFill.style.width = percent + '%';
+          batteryFill.parentElement.setAttribute('aria-valuenow', percent);
+          if (t < 1) requestAnimationFrame(tick);
+          else resolve();
+        }
+        requestAnimationFrame(tick);
+      });
+    }
+
+    // create particles for explosion
+    function createParticles(count){
+      const particles = [];
+      for (let i=0;i<count;i++){
+        const p = document.createElement('div');
+        p.className = 'particle';
+        // spawn at center
+        p.style.left = '50%';
+        p.style.top = '38%';
+        explosionContainer.appendChild(p);
+        particles.push(p);
+      }
+      return particles;
+    }
+
+    // run explosion
+    function runExplosion(){
+      return new Promise(resolve=>{
+        stageTitle.textContent = 'Overheat detected';
+        stageDesc.textContent = 'Warning: critical temperature'; // non-graphic
+        phone.classList.add('danger');
+
+        // small delay to show red
+        setTimeout(()=>{
+          // create particles
+          const parts = createParticles(18);
+          // animate shockwave
+          shockwave.style.opacity = '0.18';
+          shockwave.style.transform = 'translate(-50%,-50%) scale(0.8)';
+          // animate particles
+          parts.forEach((p, idx)=>{
+            const angle = (idx/parts.length) * Math.PI * 2 + (Math.random()-0.5)*0.6;
+            const r = 28 + Math.random()*60;
+            const dx = Math.cos(angle) * r;
+            const dy = Math.sin(angle) * r - 10;
+            // random colors for variety
+            const colors = ['rgba(255,200,0,0.98)','rgba(255,120,10,0.96)','rgba(255,60,60,0.95)'];
+            p.style.background = colors[Math.floor(Math.random()*colors.length)];
+            p.style.opacity = '1';
+            p.style.transition = `transform ${explosionDuration + 200}ms cubic-bezier(.1,.9,.2,1), opacity ${explosionDuration + 200}ms ease`;
+            // force layout, then set transform
+            requestAnimationFrame(()=>{
+              p.style.transform = `translate(${dx}px, ${dy}px) scale(1.2)`;
+              p.style.opacity = '0';
+            });
+          });
+
+          // shockwave expansion
+          shockwave.style.transition = `transform ${explosionDuration}ms ease-out, opacity ${explosionDuration}ms ease-out, border-color ${explosionDuration}ms`;
+          shockwave.style.transform = 'translate(-50%,-50%) scale(7)';
+          shockwave.style.opacity = '0';
+
+          // small phone bounce / scale to simulate blow
+          phone.style.transition = `transform ${explosionDuration}ms ease-out, opacity ${explosionDuration}ms ease-out`;
+          phone.style.transform = 'scale(1.06)';
+
+          // cleanup after animation
+          setTimeout(()=>{
+            // fade overlay items
+            phone.style.opacity = '0';
+            // remove particles after they finish
+            setTimeout(()=> {
+              explosionContainer.innerHTML = '';
+              phone.style.transform = '';
+              resolve();
+            }, 220);
+          }, explosionDuration + 60);
+
+        }, 180); // slight delay after red
+      });
+    }
+
+    // sequence runner
+    async function runSequence(){
+      // start charging
+      stageTitle.textContent = 'Quick charge';
+      stageDesc.textContent = 'Device is charging rapidly...';
+      await animateCharge(chargeDuration);
+
+      // slow red transition
+      stageTitle.textContent = 'Charging complete';
+      stageDesc.textContent = 'Temperature rising…';
+      // expand red class gradually
+      phone.classList.add('danger'); // immediately apply class but animate battery color transition
+      // smooth color change by animating batteryFill background
+      batteryFill.style.transition = `width 200ms linear, background ${redTransition}ms linear`;
+      // wait redTransition so it "slowly turns red"
+      await new Promise(r => setTimeout(r, redTransition));
+
+      // tiny pause then explosion
+      await runExplosion();
+
+      // Hide overlay and reveal main page
+      preloader.classList.add('hidden');
+      // show content and focus for accessibility
+      main.classList.remove('hidden');
+      main.classList.add('visible');
+      main.focus && main.focus();
+
+      // remove overlay from DOM after transition to avoid screen readers picking it
+      setTimeout(()=> {
+        if(preloader && preloader.parentNode) preloader.parentNode.removeChild(preloader);
+      }, 800);
+    }
+
+    // Start sequence after a short initial delay for effect
+    window.addEventListener('load', ()=>{
+      // give a short moment so the preloader is visible then start
+      setTimeout(()=> runSequence(), 180);
+    });
+
+    // Accessibility: allow skipping the animation by pressing Escape
+    window.addEventListener('keydown', (e)=>{
+      if(e.key === 'Escape' || e.key === 'Esc'){
+        // Immediately reveal content
+        preloader.classList.add('hidden');
+        main.classList.remove('hidden');
+        main.classList.add('visible');
+        if(preloader && preloader.parentNode) preloader.parentNode.removeChild(preloader);
+      }
+    });
+  })();
+</script>
+</body>
+</html>
